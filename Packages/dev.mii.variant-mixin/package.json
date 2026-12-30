@@ -7,8 +7,12 @@
   "license": "MIT",
   "author": {
     "name": "mii443",
-    "url": "https://mii.dev"
+    "email": "mii@mii.dev",
+    "url": "https://github.com/mii443"
   },
+  "url": "https://github.com/mii443/VariantMixin/releases/download/v0.1.0/dev.mii.variant-mixin-0.1.0.zip",
+  "documentationUrl": "https://github.com/mii443/VariantMixin/blob/main/README.md",
+  "changelogUrl": "https://github.com/mii443/VariantMixin/blob/main/CHANGELOG.md",
   "vpmDependencies": {
     "nadena.dev.ndmf": ">=1.15.4 <2.0.0",
     "com.vrchat.avatars": ">=3.10.7 <4.0.0"

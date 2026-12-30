@@ -9,6 +9,7 @@
 /[Mm]emory[Cc]aptures/
 /[Rr]ecordings/
 /Assets/AssetStoreTools*
+/dist/
 
 # VPM / ALCOM managed packages (keep only local package and manifests)
 /Packages/*
