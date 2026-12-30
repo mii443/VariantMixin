@@ -23,7 +23,7 @@
    - `Source Variant` にギミック導入済みの Prefab Variant アセットを指定（多段 Variant の場合は必要に応じて `Base Prefab` を指定）
 3. **事前確認とビルド**
    - Inspector の **Preview Diff** ボタンで移植予定（`OK` / `MissingParent` / `NameConflict`）を確認（シーンは Dirty になりません）
-   - 通常どおり NDMF ビルド（Play Mode / VRChat アップロードビルド）を実行すると、Modular Avatar の `Resolving` パスより前に自動合成されます
+   - NDMF ビルド時に `FirstChance` で合成します。VRCLens MA Installer を導入している場合はその処理より先に合成し、Modular Avatar の `Resolving` までに反映します。
 
 ## 機能一覧
 

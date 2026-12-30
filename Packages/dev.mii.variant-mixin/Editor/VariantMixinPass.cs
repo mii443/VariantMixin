@@ -20,7 +20,8 @@ namespace VariantMixin.Editor
             {
                 // OrderBy is stable, so ties retain the hierarchy traversal order.
                 var mixins = context.AvatarRootObject.GetComponentsInChildren<VariantMixinComponent>(true)
-                    .Where(mixin => mixin.gameObject.activeInHierarchy && mixin.enabled)
+                    .Where(mixin => mixin.enabled && mixin.gameObject.activeInHierarchy &&
+                                    !IsEditorOnly(mixin.transform, context.AvatarRootTransform))
                     .OrderBy(mixin => mixin.priority)
                     .ToArray();
 
@@ -52,6 +53,17 @@ namespace VariantMixin.Editor
             }
 
             ResultValidator.ValidateFinal(modifiedComponents, appliedSources);
+        }
+
+        // FirstChance runs before NDMF removes EditorOnly subtrees.
+        private static bool IsEditorOnly(Transform current, Transform root)
+        {
+            for (; current != null; current = current.parent)
+            {
+                if (current.CompareTag("EditorOnly")) return true;
+                if (current == root) break;
+            }
+            return false;
         }
 
         private static bool ApplyMixin(VariantMixinComponent mixin, GameObject avatarRoot, MixinApplyState state)

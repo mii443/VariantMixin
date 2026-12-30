@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 - 2026-12-30
+
+### Fixed
+- Apply Variant Mixins in NDMF `FirstChance` before VRCLens MA Installer so it can process added rigs. Ignore Mixins under `EditorOnly` objects before NDMF removes them.
+
 ## 0.1.0 - 2026-12-30
 
 ### Added

@@ -1,6 +1,6 @@
 {
   "name": "dev.mii.variant-mixin",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "displayName": "Variant Mixin",
   "description": "Non-destructive NDMF tool to mix Prefab Variant additions into sibling VRChat avatar outfit variants.",
   "unity": "2022.3",
@@ -10,7 +10,7 @@
     "email": "mii@mii.dev",
     "url": "https://github.com/mii443"
   },
-  "url": "https://github.com/mii443/VariantMixin/releases/download/v0.1.0/dev.mii.variant-mixin-0.1.0.zip",
+  "url": "https://github.com/mii443/VariantMixin/releases/download/v0.1.1/dev.mii.variant-mixin-0.1.1.zip",
   "documentationUrl": "https://github.com/mii443/VariantMixin/blob/main/README.md",
   "changelogUrl": "https://github.com/mii443/VariantMixin/blob/main/CHANGELOG.md",
   "vpmDependencies": {

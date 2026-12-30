@@ -11,8 +11,9 @@ namespace VariantMixin.Editor
 
         protected override void Configure()
         {
-            InPhase(BuildPhase.Resolving)
-                .BeforePlugin("nadena.dev.modular-avatar")
+            // Installers must see the mixed hierarchy before NDMF extracts platform settings.
+            InPhase(BuildPhase.FirstChance)
+                .BeforePlugin("dev.mii.vrclens-ma-installer")
                 .Run(VariantMixinPass.Instance);
         }
     }

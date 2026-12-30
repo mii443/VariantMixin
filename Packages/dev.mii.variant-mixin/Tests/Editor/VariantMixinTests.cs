@@ -906,5 +906,34 @@ namespace VariantMixin.Tests
             CollectionAssert.AreEqual(before, head.GetComponents<Component>());
             Assert.AreEqual(Vector3.back, existing.center);
         }
+
+        [Test]
+        public void T40_FirstChanceMakesInstallerHierarchyAvailable()
+        {
+            var source = Variant(r => Child(Child(r, "Installer"), "Settings"));
+            var avatar = Avatar(source);
+            var context = new BuildContext(avatar, null);
+            // Stop at FirstChance so a later pass cannot conceal an ordering regression.
+            var process = typeof(AvatarProcessor).GetMethod("ProcessAvatar",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic,
+                null, new[] { typeof(BuildContext), typeof(BuildPhase), typeof(BuildPhase) }, null);
+            Assert.IsNotNull(process);
+            process.Invoke(null, new object[] { context, BuildPhase.FirstChance, BuildPhase.FirstChance });
+            At(avatar, "Installer/Settings");
+            Assert.IsEmpty(avatar.GetComponentsInChildren<VariantMixinComponent>(true));
+        }
+
+        [Test]
+        public void T41_FirstChanceIgnoresEditorOnlyMixinAndDescendants()
+        {
+            var target = Costume();
+            var hidden = Child(target, "Hidden");
+            hidden.tag = "EditorOnly";
+            var source = Variant(r => Child(r, "Installer"));
+            Mix(hidden, source);
+            Mix(Child(hidden, "Nested"), source);
+            Run(target);
+            Assert.IsNull(target.transform.Find("Installer"));
+        }
     }
 }
