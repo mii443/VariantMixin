@@ -1,0 +1,8 @@
+{
+  "name": "dev.mii.variant-mixin.runtime",
+  "rootNamespace": "VariantMixin.Runtime",
+  "references": [
+    "VRC.SDKBase"
+  ],
+  "includePlatforms": []
+}

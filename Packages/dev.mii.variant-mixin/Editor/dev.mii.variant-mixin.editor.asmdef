@@ -1,0 +1,13 @@
+{
+  "name": "dev.mii.variant-mixin.editor",
+  "rootNamespace": "VariantMixin.Editor",
+  "references": [
+    "dev.mii.variant-mixin.runtime",
+    "nadena.dev.ndmf",
+    "VRC.SDKBase",
+    "VRC.SDK3A"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ]
+}

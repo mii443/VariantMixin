@@ -1,0 +1,16 @@
+{
+  "name": "dev.mii.variant-mixin",
+  "version": "0.1.0",
+  "displayName": "Variant Mixin",
+  "description": "Non-destructive NDMF tool to mix Prefab Variant additions into sibling VRChat avatar outfit variants.",
+  "unity": "2022.3",
+  "license": "MIT",
+  "author": {
+    "name": "mii443",
+    "url": "https://mii.dev"
+  },
+  "vpmDependencies": {
+    "nadena.dev.ndmf": ">=1.15.4 <2.0.0",
+    "com.vrchat.avatars": ">=3.10.7 <4.0.0"
+  }
+}

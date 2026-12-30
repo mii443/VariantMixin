@@ -1,0 +1,7 @@
+{
+  "name": "dev.mii.variant-mixin.tests.runtime",
+  "rootNamespace": "VariantMixin.Tests",
+  "references": ["UnityEngine.TestRunner", "VRC.SDKBase"],
+  "autoReferenced": false,
+  "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+}

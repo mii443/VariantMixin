@@ -1,0 +1,28 @@
+{
+  "name": "dev.mii.variant-mixin.tests.editor",
+  "rootNamespace": "VariantMixin.Tests",
+  "references": [
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner",
+    "dev.mii.variant-mixin.tests.runtime",
+    "dev.mii.variant-mixin.runtime",
+    "dev.mii.variant-mixin.editor",
+    "nadena.dev.ndmf",
+    "nadena.dev.ndmf.runtime",
+    "VRC.SDKBase",
+    "VRC.SDK3A",
+    "nadena.dev.modular-avatar.core"
+  ],
+  "includePlatforms": ["Editor"],
+  "overrideReferences": true,
+  "precompiledReferences": ["nunit.framework.dll", "VRCSDKBase.dll", "VRCSDK3A.dll", "VRCCore-Editor.dll"],
+  "autoReferenced": false,
+  "defineConstraints": ["UNITY_INCLUDE_TESTS"],
+  "versionDefines": [
+    {
+      "name": "nadena.dev.modular-avatar",
+      "expression": "",
+      "define": "VARIANT_MIXIN_TEST_MA"
+    }
+  ]
+}
