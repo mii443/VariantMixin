@@ -16,7 +16,7 @@ namespace VariantMixin.Editor.Pipeline
                 if (comp == null) continue;
                 using var so = new SerializedObject(comp);
                 bool changed = false;
-                foreach (var prop in ObjectReferences(so))
+                foreach (var prop in ObjectReferences(so, state.PathsFor(comp)))
                 {
                     var value = prop.objectReferenceValue;
                     if (value == null)
@@ -68,7 +68,7 @@ namespace VariantMixin.Editor.Pipeline
 
         // The iterator is shared by remapping and both validation passes. Consume each
         // property before advancing. Managed reference IDs are local to the host object.
-        internal static IEnumerable<SerializedProperty> ObjectReferences(SerializedObject so)
+        internal static IEnumerable<SerializedProperty> ObjectReferences(SerializedObject so, string[] paths = null)
         {
             var visitedRefIds = new HashSet<long>();
             using var prop = so.GetIterator();
@@ -90,9 +90,16 @@ namespace VariantMixin.Editor.Pipeline
                 if (prop.propertyType == SerializedPropertyType.ObjectReference)
                 {
                     enterChildren = false;
-                    yield return prop;
+                    if (paths == null || IsCopied(prop.propertyPath, paths)) yield return prop;
                 }
             }
+        }
+
+        private static bool IsCopied(string path, string[] paths)
+        {
+            foreach (var root in paths)
+                if (path == root || path.StartsWith(root + ".", System.StringComparison.Ordinal)) return true;
+            return false;
         }
     }
 }

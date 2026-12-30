@@ -7,15 +7,17 @@ namespace VariantMixin.Editor.Pipeline
 {
     internal static class DiffAnalyzer
     {
-        public static MixinPlan Analyze(VariantMixinComponent mixin, SourceValidationResult source)
+        public static MixinPlan Analyze(VariantMixinComponent mixin, SourceValidationResult source) =>
+            Analyze(new MixinSettings(mixin), source);
+
+        public static MixinPlan Analyze(MixinSettings settings, SourceValidationResult source)
         {
             if (!source.IsValid)
                 throw new System.ArgumentException("Source validation failed.", nameof(source));
 
             var plan = new MixinPlan
             {
-                SourceComponent = mixin,
-                SourceVariant = mixin.sourceVariant,
+                Settings = settings,
                 ResolvedBase = source.ResolvedBase,
                 BaseAssetPath = source.BaseAssetPath
             };
@@ -35,7 +37,7 @@ namespace VariantMixin.Editor.Pipeline
                 }
 
                 // Only mapped nodes recurse, so this locator belongs to the corresponding Base parent.
-                if (plan.SourceComponent.applyAddedGameObjects)
+                if (plan.Settings.ApplyAddedGameObjects)
                 {
                     plan.AddedSubtrees.Add(new AddedSubtreeTask
                     {
@@ -74,9 +76,9 @@ namespace VariantMixin.Editor.Pipeline
                 }
                 else if (ExclusionRules.IsExcludedAddedComponent(comp))
                 {
-                    RecordExcludedComponent(plan, comp);
+                    RecordExclusionAndNestedMixin(plan, comp, null);
                 }
-                else if (plan.SourceComponent.applyAddedComponents)
+                else if (plan.Settings.ApplyAddedComponents)
                 {
                     plan.AddedComponents.Add(new AddedComponentTask
                     {
@@ -112,7 +114,7 @@ namespace VariantMixin.Editor.Pipeline
                     else if (ExclusionRules.IsExcludedInSubtree(comp))
                     {
                         summary.ExcludedComponents.Add(comp);
-                        RecordExcludedComponent(plan, comp);
+                        RecordExclusionAndNestedMixin(plan, comp, root);
                     }
                 }
                 if (missing > 0)
@@ -144,13 +146,19 @@ namespace VariantMixin.Editor.Pipeline
             });
         }
 
-        private static void RecordExcludedComponent(MixinPlan plan, Component comp)
+        private static void RecordExclusionAndNestedMixin(MixinPlan plan, Component comp, GameObject subtreeRoot)
         {
             plan.ExcludedItems.Add(new ExcludedItemRecord
             {
                 Subject = comp, Reason = ExclusionReason.ExcludedComponent,
                 Message = $"「{comp.gameObject.name}」の {comp.GetType().Name} は追加対象から除外します。"
             });
+
+            // Empty markers are cleanup-only. Always exclude the component itself, even when it runs.
+            if (comp is VariantMixinComponent mixin && mixin.enabled && mixin.sourceVariant != null &&
+                (subtreeRoot != null || plan.Settings.ApplyAddedComponents) &&
+                !ExclusionRules.IsEditorOnly(mixin.transform, plan.SourceVariant.transform))
+                plan.NestedMixins.Add((new MixinSettings(mixin), subtreeRoot));
         }
     }
 }

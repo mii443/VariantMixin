@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 
@@ -13,7 +14,7 @@ namespace VariantMixin.Editor.Pipeline
             {
                 if (comp == null) continue;
                 using var so = new SerializedObject(comp);
-                foreach (var prop in ReferenceRemapper.ObjectReferences(so))
+                foreach (var prop in ReferenceRemapper.ObjectReferences(so, state.PathsFor(comp)))
                 {
                     var value = prop.objectReferenceValue;
                     if (value != null)
@@ -39,14 +40,18 @@ namespace VariantMixin.Editor.Pipeline
         }
 
         public static bool ValidateFinal(IEnumerable<Component> allModifiedComponents,
+            IReadOnlyList<GameObject> allAppliedSourceVariants) =>
+            ValidateFinal(allModifiedComponents.Select(c => (c, (string[])null)), allAppliedSourceVariants);
+
+        public static bool ValidateFinal(IEnumerable<(Component Component, string[] Paths)> allModifiedComponents,
             IReadOnlyList<GameObject> allAppliedSourceVariants)
         {
             bool success = true;
-            foreach (var comp in allModifiedComponents)
+            foreach (var (comp, paths) in allModifiedComponents)
             {
                 if (comp == null) continue;
                 using var so = new SerializedObject(comp);
-                foreach (var prop in ReferenceRemapper.ObjectReferences(so))
+                foreach (var prop in ReferenceRemapper.ObjectReferences(so, paths))
                 {
                     var value = prop.objectReferenceValue;
                     if (value == null) continue;

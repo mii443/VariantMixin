@@ -21,12 +21,19 @@ namespace VariantMixin.Editor
             public string Note => PreviewNote;
             public readonly string[] AddedGameObjects;
             public readonly string[] AddedComponents;
+            public readonly string[] PropertyChanges;
+            public readonly string[] PropertyConflicts;
+            public readonly string[] NestedMixins;
             public readonly string[] Exclusions;
             public readonly string[] AnalysisWarnings;
             public readonly string[] ValidationWarnings;
 
             public PreviewResult(ValidatedMixinPlan validated)
             {
+                PropertyChanges = validated.PropertyChanges.Where(c => c.ShouldApply)
+                    .Select(c => c.ToString()).ToArray();
+                PropertyConflicts = validated.PropertyChanges.Where(c => c.Conflict.HasValue)
+                    .Select(c => c.ToString()).ToArray();
                 AddedGameObjects = validated.SubtreeTasks.Select(item =>
                 {
                     var task = item.Task;
@@ -38,6 +45,8 @@ namespace VariantMixin.Editor
                 AddedComponents = validated.ComponentTasks.Select(item =>
                     $"[{(item.IsResolved ? "解決済み" : "親欠損")}] {item.Task.SourceComponent.GetType().Name} " +
                     $"→ {item.Task.TargetNodeLocator}").ToArray();
+                NestedMixins = validated.NestedMixins.Select(item =>
+                    $"[優先度 {item.Priority}] {item.Subject.gameObject.name} → {item.SourceVariant.name}").ToArray();
                 Exclusions = validated.Plan.ExcludedItems.Select(item => item.Message).ToArray();
                 AnalysisWarnings = validated.Plan.AnalysisWarnings.ToArray();
                 // PlanValidator prepends the analysis warnings to its own warnings.
@@ -92,13 +101,13 @@ namespace VariantMixin.Editor
             Field(nameof(VariantMixinComponent.applyAddedComponents));
             Field(nameof(VariantMixinComponent.missingReferencePolicy));
             Field(nameof(VariantMixinComponent.priority));
-            using (new EditorGUI.DisabledScope(true))
+            var properties = serializedObject.FindProperty(nameof(VariantMixinComponent.applyPropertyModifications));
+            EditorGUILayout.PropertyField(properties);
+            using (new EditorGUI.DisabledScope(!properties.boolValue))
             {
-                Field(nameof(VariantMixinComponent.applyPropertyModifications));
                 Field(nameof(VariantMixinComponent.propertyConflictPolicy));
                 Field(nameof(VariantMixinComponent.includeAvatarDescriptorModifications));
             }
-            EditorGUILayout.HelpBox("プロパティの変更は v0.2 で対応予定です。v0.1 では無効です。", MessageType.Info);
             if (EditorGUI.EndChangeCheck() && serializedObject.hasModifiedProperties)
             {
                 serializedObject.ApplyModifiedProperties();
@@ -120,6 +129,14 @@ namespace VariantMixin.Editor
             if (_preview == null || !source.IsValid || avatar == null) return;
             DrawRows("Added GameObjects", _preview.AddedGameObjects);
             DrawRows("Added Components", _preview.AddedComponents);
+            if (mixin.applyPropertyModifications)
+            {
+                bool abort = _preview.PropertyConflicts.Length > 0 && mixin.propertyConflictPolicy == ConflictPolicy.Error;
+                if (abort) EditorGUILayout.HelpBox("競合のため、この Mixin の適用を中断します。", MessageType.Error);
+                DrawRows(abort ? "適用中止の変更" : "適用予定のプロパティ", _preview.PropertyChanges);
+                DrawRows("プロパティの競合", _preview.PropertyConflicts, true);
+            }
+            DrawRows("直属のネスト Mixin（適用順）", _preview.NestedMixins);
             DrawRows("除外要素", _preview.Exclusions);
             DrawRows("解析警告", _preview.AnalysisWarnings, true);
             DrawRows("検証警告", _preview.ValidationWarnings, true);

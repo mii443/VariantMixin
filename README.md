@@ -39,9 +39,10 @@
 - エラー時の Mixin 単位トランザクションロールバック & `finally` クリーンアップ
 - Inspector リアルタイム検証・非 Dirty 差分プレビュー・右クリック Prefab 生成メニュー
 
-### v0.2（予定）
-- ネスト Mixin（深さ優先再帰・祖先スタック循環検出）
-- 既存 Component / GameObject の Property Modifications（三者比較 + `ConflictPolicy`）
+### v0.2（実装済み）
+- ネスト Mixin（深さ優先再帰・祖先 GUID スタック循環検出・最大再帰深度 8・Added Subtree / Added Component 両対応）
+- 既存 Component / 非ルート GameObject の Property Modifications（三者比較 + Base 基準参照正規化 + 配列全体比較 + `ConflictPolicy` + ロールバック復元）
+- Inspector での v0.2 オプション設定およびネスト Mixin・Property Modifications 非 Dirty プレビュー
 
 ## パッケージ構成
 
@@ -57,13 +58,13 @@ Packages/dev.mii.variant-mixin/
 │   ├── Pipeline/
 │   └── Inspector/
 └── Tests/
-    ├── Editor/VariantMixinTests.cs   # EditMode 自動テスト（v0.1 全37ケース）
+    ├── Editor/VariantMixinTests.cs   # EditMode 自動テスト（全57ケース）
     └── Runtime/
 ```
 
 ## テスト
 
-Unity の **Test Runner（EditMode）** から `dev.mii.variant-mixin.tests.editor` の全 37 ケースを実行できます。
+Unity の **Test Runner（EditMode）** から `dev.mii.variant-mixin.tests.editor` の全 57 ケースを実行できます。
 
 ## ライセンス
 

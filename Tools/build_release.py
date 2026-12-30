@@ -24,6 +24,7 @@ PACKAGE_FILES = [
     "Editor/Pipeline/SourceValidator.cs",
     "Editor/Pipeline/DiffAnalyzer.cs",
     "Editor/Pipeline/PlanValidator.cs",
+    "Editor/Pipeline/PropertyDiffUtility.cs",
     "Editor/Pipeline/DiffApplier.cs",
     "Editor/Pipeline/ReferenceRemapper.cs",
     "Editor/Pipeline/Sanitizer.cs",

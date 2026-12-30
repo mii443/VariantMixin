@@ -29,6 +29,17 @@ namespace VariantMixin.Editor.Pipeline
 
         public static bool IsExcludedInSubtree(Component comp) => IsExcludedAddedComponent(comp);
 
+        // FirstChance runs before NDMF removes EditorOnly subtrees.
+        public static bool IsEditorOnly(Transform current, Transform root)
+        {
+            for (; current != null; current = current.parent)
+            {
+                if (current.CompareTag("EditorOnly")) return true;
+                if (current == root) break;
+            }
+            return false;
+        }
+
         public static bool IsInternalSerializedProperty(string propertyPath)
         {
             if (string.IsNullOrEmpty(propertyPath)) return false;

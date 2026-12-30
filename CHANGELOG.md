@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 - 2026-12-30
+
+### Added
+- Nested Mixin support with depth-first recursive execution, `(priority, hierarchy order)` stable sorting, Added Subtree & Added Component nested marker collection, ancestor GUID stack cycle detection, and max recursion depth limit (8).
+- Three-way Property Modifications (`PropertyDiffUtility`) comparing Base / Source / Target for existing Components and non-root GameObjects (`m_IsActive`, `m_Layer`, `m_TagString`), with Base-locator normalized `ObjectReference` equality, whole-array three-way comparison, `ConflictPolicy` (`KeepTarget` / `PreferSource` / `Error`), exclusion rules, reference remapping, and pre-change rollback restoration.
+- Enabled v0.2 Property Modifications options and non-dirty Nested Mixin / Property Modification preview in `VariantMixinEditor`.
+- Expanded EditMode automated test suite to 57 passing test cases (including #10b, #7, #18, and extended #24).
+
 ## 0.1.1 - 2026-12-30
 
 ### Fixed

@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEngine;
 using VariantMixin.Editor.Models;
 
@@ -58,7 +59,31 @@ namespace VariantMixin.Editor.Pipeline
                 }
                 result.ComponentTasks.Add(validated);
             }
+
+            // Stable across both added components and subtree markers, including priority ties.
+            foreach (var (settings, subtree) in plan.NestedMixins.OrderBy(item => item.Settings.Priority))
+            {
+                var host = settings.Subject.gameObject;
+                var anchor = subtree == null ? host : subtree.transform.parent.gameObject;
+                if (!result.ResolvedBaseNodes.TryGetValue(anchor, out var target) ||
+                    ExclusionRules.IsEditorOnly(target.transform, avatarRoot.transform)) continue;
+
+                // Prefab assets cannot use activeInHierarchy to check a transplanted subtree.
+                if (subtree == null ? target.activeInHierarchy : IsActiveInSubtree(host, subtree))
+                    result.NestedMixins.Add(settings);
+            }
+            if (plan.Settings.ApplyPropertyModifications) PropertyDiffUtility.Analyze(result, avatarRoot);
             return result;
+        }
+
+        private static bool IsActiveInSubtree(GameObject host, GameObject root)
+        {
+            for (var current = host.transform; current != null; current = current.parent)
+            {
+                if (!current.gameObject.activeSelf) return false;
+                if (current.gameObject == root) return true;
+            }
+            return false;
         }
 
         private static bool HasDirectChild(GameObject parent, string name)

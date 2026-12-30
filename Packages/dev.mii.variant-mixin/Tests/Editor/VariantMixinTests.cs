@@ -128,6 +128,171 @@ namespace VariantMixin.Tests
             Assert.Zero(head.GetChild(0).childCount);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void T07_PropertyModificationsAndExclusions(bool includeDescriptor)
+        {
+            var asset = Asset<VRCExpressionsMenu>("External");
+            MakeBase(r =>
+            {
+                r.AddComponent<VRCAvatarDescriptor>();
+                if (!r.GetComponent<PipelineManager>()) r.AddComponent<PipelineManager>();
+                At(r, Head).AddComponent<MixinProbe>();
+                At(r, Hand).AddComponent<VariantMixinComponent>().enabled = false;
+            });
+            var source = Variant(r =>
+            {
+                r.layer = 8;
+                r.tag = "Player";
+                r.transform.localPosition = Vector3.one;
+                r.transform.localRotation = Quaternion.Euler(0, 45, 0);
+                r.transform.localScale = Vector3.one * 2;
+                var pipeline = r.GetComponent<PipelineManager>();
+                pipeline.blueprintId = "avtr_11111111-1111-1111-1111-111111111111";
+                var descriptor = r.GetComponent<VRCAvatarDescriptor>();
+                descriptor.ViewPosition = Vector3.one * 3;
+                var marker = At(r, Hand).GetComponent<VariantMixinComponent>();
+                marker.priority = 123;
+                var head = At(r, Head);
+                head.layer = 9;
+                head.tag = "Respawn";
+                head.SetActive(false);
+                head.transform.localPosition = Vector3.right;
+                var probe = head.GetComponent<MixinProbe>();
+                probe.number = 42;
+                probe.offset = new Vector3(1, 2, 3);
+                probe.link = Child(head, "Hat");
+                probe.other = asset;
+                probe.links = new Object[] { At(r, Hand).AddComponent<BoxCollider>(), At(r, Hand).transform };
+                r.SetActive(false);
+                foreach (var obj in new Object[] { r, r.transform, pipeline, descriptor, marker, head, head.transform, probe })
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(obj);
+            });
+            var target = Costume();
+            var head = At(target, Head);
+            var existing = head.GetComponent<MixinProbe>();
+            var pipeline = target.GetComponent<PipelineManager>();
+            var descriptor = target.GetComponent<VRCAvatarDescriptor>();
+            string originalId = pipeline.blueprintId;
+            var originalView = descriptor.ViewPosition;
+            Assert.AreNotEqual(originalId, source.GetComponent<PipelineManager>().blueprintId);
+            Assert.IsFalse(source.activeSelf);
+            var mix = Mix(target, source);
+            mix.applyPropertyModifications = true;
+            mix.includeAvatarDescriptorModifications = includeDescriptor;
+            var changes = Plan(target, mix).PropertyChanges;
+            Assert.IsFalse(changes.Any(c => ExclusionRules.IsInternalSerializedProperty(c.Path) ||
+                c.Target == target || c.Target == target.transform || c.Target == pipeline ||
+                c.Target is VariantMixinComponent));
+            Run(target);
+            Assert.AreEqual(originalId, pipeline.blueprintId);
+            Assert.AreEqual(includeDescriptor ? Vector3.one * 3 : originalView, descriptor.ViewPosition);
+            Assert.AreEqual("Costume", target.name);
+            Assert.IsTrue(target.activeSelf);
+            Assert.Zero(target.layer);
+            Assert.AreEqual("Untagged", target.tag);
+            Assert.AreEqual(Vector3.zero, target.transform.localPosition);
+            Assert.AreEqual(Quaternion.identity, target.transform.localRotation);
+            Assert.AreEqual(Vector3.one, target.transform.localScale);
+            Assert.IsFalse(head.activeSelf);
+            Assert.AreEqual(9, head.layer);
+            Assert.AreEqual("Respawn", head.tag);
+            Assert.AreEqual(Vector3.right, head.transform.localPosition);
+            Assert.AreEqual(head, existing.gameObject);
+            Assert.AreEqual(42, existing.number);
+            Assert.AreEqual(new Vector3(1, 2, 3), existing.offset);
+            Assert.AreEqual(At(head, "Hat"), existing.link);
+            Assert.AreEqual(asset, existing.other);
+            var hand = At(target, Hand);
+            CollectionAssert.AreEqual(new Object[] { hand.GetComponent<BoxCollider>(), hand.transform }, existing.links);
+            AssertNoSourceReferences(target, source);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void T07_ManagedReferenceCycleWithIdZero(bool inherited)
+        {
+            void SetCycle(MixinProbe p)
+            {
+                p.node = new MixinProbe.Node();
+                p.node.next = p.node;
+                Assert.IsTrue(ManagedReferenceUtility.SetManagedReferenceIdForObject(p, p.node, 0));
+            }
+
+            MakeBase(r =>
+            {
+                var p = r.AddComponent<MixinProbe>();
+                if (inherited) SetCycle(p);
+            });
+            var source = Variant(r =>
+            {
+                var p = r.GetComponent<MixinProbe>();
+                if (!inherited) SetCycle(p);
+                p.node.link = At(r, Head);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(p);
+            });
+            var original = source.GetComponent<MixinProbe>();
+            using var so = new SerializedObject(original);
+            Assert.Zero(so.FindProperty("node").managedReferenceId);
+            Assert.AreEqual(At(source, Head), original.node.link);
+            Assert.AreSame(original.node, original.node.next, "Source cycle");
+            var target = Costume();
+            Mix(target, source).applyPropertyModifications = true;
+            Run(target);
+            var node = target.GetComponent<MixinProbe>().node;
+            Assert.IsNotNull(node);
+            Assert.AreSame(node, node.next);
+            Assert.AreEqual(At(target, Head), node.link);
+            Assert.AreEqual(At(source, Head), original.node.link);
+        }
+
+        [Test]
+        public void T07_LateFailureRestoresExistingObjects()
+        {
+            MakeBase(r =>
+            {
+                var p = At(r, Head).AddComponent<MixinProbe>();
+                p.link = At(r, Hand);
+                p.values.Add(1);
+                p.node = new MixinProbe.Node { link = At(r, Hand) };
+                p.node.next = p.node;
+            });
+            var source = Variant(r =>
+            {
+                var head = At(r, Head);
+                var p = head.GetComponent<MixinProbe>();
+                p.number = 7;
+                p.values.Add(2);
+                p.node = null;
+                p.link = Child(r, "Ignored");
+                head.layer = 9;
+                head.tag = "Player";
+                head.SetActive(false);
+                head.transform.localScale *= 2;
+                PrefabUtility.RecordPrefabInstancePropertyModifications(head);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(head.transform);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(p);
+            });
+            var target = Costume();
+            var head = At(target, Head);
+            var probe = head.GetComponent<MixinProbe>();
+            var mix = Mix(target, source);
+            mix.applyPropertyModifications = true;
+            mix.applyAddedGameObjects = false;
+            mix.missingReferencePolicy = MissingReferencePolicy.BuildError;
+            Assert.IsNull(At(source, Head).GetComponent<MixinProbe>().node);
+            Run(target, ErrorSeverity.Error, "Ignored");
+            Assert.AreEqual(At(target, Hand), probe.link);
+            Assert.AreSame(probe.node, probe.node.next);
+            Assert.AreEqual(At(target, Hand), probe.node.link);
+            Assert.Zero(probe.number);
+            CollectionAssert.AreEqual(new[] { 1 }, probe.values);
+            Assert.IsTrue(head.activeSelf);
+            Assert.Zero(head.layer);
+            Assert.AreEqual("Untagged", head.tag);
+            Assert.AreEqual(Vector3.one, head.transform.localScale);
+        }
+
         [Test]
         public void T08_PriorityAllowsLaterMixinToExtendFirst()
         {
@@ -175,6 +340,186 @@ namespace VariantMixin.Tests
             Reject(source, unrelated, SourceValidationError.BaseNotAncestor);
             Reject(source, At(Base, Head), SourceValidationError.InvalidBaseRoot);
             Reject(source, source, SourceValidationError.SameAsSource);
+        }
+
+        [Test]
+        public void T10b_NestedMixinDepthFirstOrderAndDependencies()
+        {
+            // Independent bases describe the hierarchy each step expects from its predecessor.
+            var afterA = Variant(r => Child(r, "A"), name: "AfterA");
+            var afterB = Variant(r => Child(At(r, "A"), "B"), afterA, "AfterB");
+            var c = Variant(r => Child(At(r, "A/B"), "C"), afterB, "C");
+            var d = Variant(r => Child(At(r, "A/B/C"), "D"), c, "D");
+            var e = Variant(r => Child(At(r, "A/B/C/D"), "E"), d, "E");
+            var b = Variant(r =>
+            {
+                Child(At(r, "A"), "B");
+                Mix(At(r, Head), c, afterB, 100);
+            }, afterA, "B");
+            var a = Variant(r =>
+            {
+                // D appears first in the hierarchy, B wins by priority, C runs before D and E.
+                Mix(At(r, Hand), d, c, 20);
+                Mix(Child(r, "A"), b, afterA, 10);
+            }, name: "A");
+
+            var target = Costume();
+            var first = Mix(target, a);
+            Mix(Child(target, "Later"), e, d, 1);
+            var validated = Plan(target, first);
+            Assert.IsEmpty(validated.ComponentTasks);
+            var preview = new VariantMixinEditor.PreviewResult(validated);
+            Assert.AreEqual(2, preview.NestedMixins.Length);
+            StringAssert.EndsWith("→ B", preview.NestedMixins[0]);
+            StringAssert.EndsWith("→ D", preview.NestedMixins[1]);
+            Run(target);
+            At(target, "A/B/C/D/E");
+        }
+
+        [Test]
+        public void T10b_NestedCycleRollsBackWholeBranchAndStops()
+        {
+            var a = Variant(r => Mix(Child(r, "A"), null), name: "CycleA");
+            var b = Variant(r =>
+            {
+                Mix(At(r, Head), a);
+                At(r, Hand).AddComponent<BoxCollider>();
+                Child(r, "B");
+            }, name: "CycleB");
+            // Close the reference loop only after both distinct prefab assets exist.
+            using (var edit = new PrefabUtility.EditPrefabContentsScope(AssetDatabase.GetAssetPath(a)))
+                At(edit.prefabContentsRoot, "A").GetComponent<VariantMixinComponent>().sourceVariant = b;
+
+            var target = Costume();
+            Mix(target, Variant(r => Child(r, "Committed")), priority: -1);
+            Mix(Child(target, "Cycle"), a);
+            Mix(Child(target, "Later"), Variant(r => Child(r, "Never")), priority: 1);
+            Run(target, ErrorSeverity.Error, "循環");
+            At(target, "Committed");
+            Assert.IsNull(target.transform.Find("A"));
+            Assert.IsNull(target.transform.Find("B"));
+            Assert.IsNull(target.transform.Find("Never"));
+            Assert.IsNull(At(target, Hand).GetComponent<BoxCollider>());
+        }
+
+        [Test]
+        public void T10b_NestedDiamondPreservesHierarchyOrderAndRepeatsSharedSource()
+        {
+            var shared = Variant(r => At(r, Head).AddComponent<MixinProbe>().link = At(r, Hand));
+            GameObject Branch(string name) => Variant(r =>
+            {
+                At(r, Head).AddComponent<MixinProbe>().link = Child(r, name);
+                Mix(At(r, Hand), shared);
+            }, name: name);
+            var b = Branch("B");
+            var d = Branch("D");
+            var a = Variant(r =>
+            {
+                Mix(Child(r, "Rig"), d);
+                Mix(At(r, Head), b);
+            });
+            var target = Apply(a);
+            var hand = At(target, Hand);
+            CollectionAssert.AreEqual(new[] { At(target, "B"), hand, At(target, "D"), hand },
+                At(target, Head).GetComponents<MixinProbe>().Select(probe => probe.link));
+        }
+
+        [Test]
+        public void T10b_NestedDisabledInactiveEditorOnlyAndMissingHostsAreSkipped()
+        {
+            MakeBase(r => Child(r, "Missing"));
+            var skipped = Variant(r => Child(r, "Skipped"));
+            var a = Variant(r =>
+            {
+                var rig = Child(r, "Rig");
+                Mix(rig, skipped).enabled = false;
+                var inactive = Child(rig, "Inactive");
+                inactive.SetActive(false);
+                Mix(Child(inactive, "Leaf"), skipped);
+                var hidden = Child(rig, "Hidden");
+                hidden.tag = "EditorOnly";
+                Mix(Child(hidden, "Leaf"), skipped);
+                Mix(r, skipped).enabled = false;
+                Mix(At(r, Head), skipped);
+                Mix(At(r, Hand), skipped);
+                Mix(At(r, "Missing"), skipped);
+            });
+            var target = Costume();
+            At(target, Head).SetActive(false);
+            At(target, Hand).tag = "EditorOnly";
+            Object.DestroyImmediate(At(target, "Missing"));
+            Mix(target, a);
+            Run(target);
+            Assert.IsNull(target.transform.Find("Skipped"));
+            At(target, "Rig/Inactive/Leaf");
+            Assert.IsNull(target.transform.Find("Rig/Hidden"));
+        }
+
+        [Test]
+        public void T10b_NestedSettingsDriveStrictRollbackIncludingEarlierSibling()
+        {
+            var good = Variant(r => Child(r, "EarlierSibling"));
+            var linked = LinkedSource();
+            var parent = Variant(r =>
+            {
+                Mix(Child(r, "Rig"), good, priority: -1);
+                var strict = Mix(At(r, Head), linked, Base);
+                strict.applyAddedGameObjects = false;
+                strict.missingReferencePolicy = MissingReferencePolicy.BuildError;
+                strict.applyPropertyModifications = true;
+                strict.propertyConflictPolicy = ConflictPolicy.PreferSource;
+                strict.includeAvatarDescriptorModifications = true;
+            });
+            var target = Costume();
+            var mixin = Mix(target, parent);
+            var settings = Plan(target, mixin).NestedMixins.Last();
+            Assert.AreEqual(linked, settings.SourceVariant);
+            Assert.AreEqual(Base, settings.BasePrefab);
+            Assert.IsTrue(settings.ApplyPropertyModifications);
+            Assert.AreEqual(ConflictPolicy.PreferSource, settings.PropertyConflictPolicy);
+            Assert.IsTrue(settings.IncludeAvatarDescriptorModifications);
+
+            // Suppressing the hat breaks the nested probe's link. The parent's policy would only warn.
+            Run(target, ErrorSeverity.Error, "Hat");
+            Assert.IsNull(target.transform.Find("Rig"));
+            Assert.IsNull(target.transform.Find("EarlierSibling"));
+            Assert.IsNull(At(target, Hand).GetComponent<MixinProbe>());
+        }
+
+        [Test]
+        public void T10b_FinalValidationChecksReferencesBetweenNestedSources()
+        {
+            var b = Variant(r => Child(r, "B"), name: "NestedB");
+            var d = Variant(r => At(r, Hand).AddComponent<MixinProbe>().link = At(b, "B"));
+            var a = Variant(r =>
+            {
+                Mix(At(r, Head), b);
+                Mix(Child(r, "Rig"), d);
+            });
+            var target = Costume();
+            Mix(target, a);
+            // Only the final check can catch a reference to a different nested source.
+            Run(target, ErrorSeverity.Error, "「NestedB」");
+        }
+
+        [Test]
+        public void T10b_NestedDepthEightAllowedNineRollsBack()
+        {
+            GameObject Level(int index, GameObject next) => Variant(r =>
+            {
+                Child(r, "Level" + index);
+                if (next != null) Mix(At(r, Head), next);
+            }, name: "Source" + index);
+
+            GameObject chain = null;
+            for (int i = 8; i >= 0; i--) chain = Level(i, chain);
+            var allowed = Apply(chain);
+            for (int i = 0; i <= 8; i++) At(allowed, "Level" + i);
+
+            var target = Costume();
+            Mix(target, Level(-1, chain));
+            Run(target, ErrorSeverity.Error, "最大再帰深度 8");
+            Assert.AreEqual(1, target.transform.childCount);
         }
 
         [Test]
@@ -340,6 +685,141 @@ namespace VariantMixin.Tests
             Assert.AreEqual(1, GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(keep));
         }
 
+        [TestCase(ConflictPolicy.KeepTarget)]
+        [TestCase(ConflictPolicy.PreferSource)]
+        [TestCase(ConflictPolicy.Error)]
+        public void T18_PropertyAndArrayConflicts(ConflictPolicy policy)
+        {
+            MakeBase(r =>
+            {
+                var probe = r.AddComponent<MixinProbe>();
+                probe.link = At(r, Head).transform;
+                probe.values.Add(1);
+                probe.links = new Object[] { At(r, Head).transform };
+            });
+            var source = Variant(r =>
+            {
+                var p = r.GetComponent<MixinProbe>();
+                p.number = 2;
+                p.offset = Vector3.up;
+                p.values.Add(2);
+                var head = At(r, Head);
+                head.name = "Renamed";
+                p.links = new Object[] { head.transform, At(r, Hand).transform };
+                Child(r, "New");
+                PrefabUtility.RecordPrefabInstancePropertyModifications(p);
+                PrefabUtility.RecordPrefabInstancePropertyModifications(head);
+            });
+            var target = Costume();
+            var probe = target.GetComponent<MixinProbe>();
+            probe.number = 3;
+            probe.values.Add(3);
+            probe.link = At(target, Hand).transform; // Only Target changed; Source still points at Base Head.
+            probe.other = source; // A legitimate, pre-existing external prefab link.
+            var mix = Mix(target, source);
+            mix.applyPropertyModifications = true;
+            mix.propertyConflictPolicy = policy;
+            var plan = Plan(target, mix);
+            CollectionAssert.AreEquivalent(new[] { "number", "values" },
+                plan.PropertyChanges.Where(c => c.Conflict.HasValue).Select(c => c.Path));
+            bool abort = policy == ConflictPolicy.Error;
+            bool prefer = policy == ConflictPolicy.PreferSource;
+            Run(target, abort ? ErrorSeverity.Error : ErrorSeverity.NonFatal, "number", "values");
+            Assert.AreEqual(prefer ? 2 : 3, probe.number);
+            CollectionAssert.AreEqual(new[] { 1, prefer ? 2 : 3 }, probe.values);
+            Assert.AreEqual(At(target, Hand).transform, probe.link);
+            Assert.AreEqual(source, probe.other);
+            Assert.AreEqual(abort ? Vector3.zero : Vector3.up, probe.offset);
+            Assert.AreEqual(abort, target.transform.Find("New") == null);
+            Assert.AreEqual(abort ? 1 : 2, probe.links.Length);
+            Assert.AreEqual(At(target, Head).transform, probe.links[0]);
+            if (!abort) Assert.AreEqual(At(target, Hand).transform, probe.links[1]);
+        }
+
+        [Test]
+        public void T18_TargetOnlyAndIdenticalChangesDoNotConflict()
+        {
+            MakeBase(r => r.AddComponent<MixinProbe>().values.Add(1));
+            var source = Variant(r =>
+            {
+                var p = r.GetComponent<MixinProbe>();
+                p.number = 2;
+                p.links = new Object[] { At(r, Head) };
+                PrefabUtility.RecordPrefabInstancePropertyModifications(p);
+            });
+            var target = Costume();
+            var probe = target.GetComponent<MixinProbe>();
+            probe.values.Add(3);
+            probe.number = 2;
+            probe.links = new Object[] { At(target, Head) };
+            var mix = Mix(target, source);
+            mix.applyPropertyModifications = true;
+            mix.propertyConflictPolicy = ConflictPolicy.Error;
+            Assert.IsEmpty(Plan(target, mix).PropertyChanges);
+            Run(target);
+            CollectionAssert.AreEqual(new[] { 1, 3 }, probe.values);
+            Assert.AreEqual(2, probe.number);
+            Assert.AreEqual(At(target, Head), probe.links.Single());
+        }
+
+        [Test]
+        public void T18_EqualLengthArrayOfStructsCopiesNestedListsAndReferences()
+        {
+            MakeBase(r =>
+            {
+                var p = r.AddComponent<MixinProbe>();
+                p.entries = new[] { new MixinProbe.Entry { target = At(r, Head), weights = new[] { 1, 2 } } };
+                p.link = At(r, Head).AddComponent<BoxCollider>();
+            });
+            var source = Variant(r =>
+            {
+                var p = r.GetComponent<MixinProbe>();
+                Object.DestroyImmediate(At(r, Head).GetComponent<BoxCollider>());
+                p.link = At(r, Hand);
+                p.entries[0].weights[1] = 4;
+                PrefabUtility.RecordPrefabInstancePropertyModifications(p);
+            });
+            var target = Costume();
+            var mix = Mix(target, source);
+            mix.applyPropertyModifications = true;
+            mix.propertyConflictPolicy = ConflictPolicy.Error;
+            CollectionAssert.AreEquivalent(new[] { "entries", "link" },
+                Plan(target, mix).PropertyChanges.Select(c => c.Path));
+            Run(target);
+            var probe = target.GetComponent<MixinProbe>();
+            Assert.AreEqual(At(target, Hand), probe.link);
+            Assert.AreEqual(At(target, Head), probe.entries.Single().target);
+            CollectionAssert.AreEqual(new[] { 1, 4 }, probe.entries[0].weights);
+        }
+
+        [Test]
+        public void T18_NestedConflictRollsBackParentChanges()
+        {
+            MakeBase(r => r.AddComponent<MixinProbe>());
+            var child = Variant(r =>
+            {
+                var p = r.GetComponent<MixinProbe>();
+                p.number = 2;
+                PrefabUtility.RecordPrefabInstancePropertyModifications(p);
+            }, name: "Child");
+            var parent = Variant(r =>
+            {
+                var p = r.GetComponent<MixinProbe>();
+                p.number = 1;
+                PrefabUtility.RecordPrefabInstancePropertyModifications(p);
+                var nested = Mix(Child(r, "Rig"), child);
+                nested.applyPropertyModifications = true;
+                nested.propertyConflictPolicy = ConflictPolicy.Error;
+            });
+            var target = Costume();
+            var mix = Mix(target, parent);
+            Assert.IsEmpty(Plan(target, mix).PropertyChanges);
+            mix.applyPropertyModifications = true;
+            Run(target, ErrorSeverity.Error, "number");
+            Assert.Zero(target.GetComponent<MixinProbe>().number);
+            Assert.IsNull(target.transform.Find("Rig"));
+        }
+
         [Test]
         public void T19_RepeatedSourceUsesAvatarRootAndWarnsAboutCollision()
         {
@@ -468,6 +948,9 @@ namespace VariantMixin.Tests
             {
                 var source = WithMissingScript(Variant(r =>
                 {
+                    At(r, Head).layer = 8;
+                    At(r, Head).tag = "Player";
+                    PrefabUtility.RecordPrefabInstancePropertyModifications(At(r, Head));
                     var rig = Child(At(r, Head), "Rig");
                     rig.AddComponent<VariantMixinComponent>();
                     rig.AddComponent<MixinProbe>();
@@ -482,6 +965,9 @@ namespace VariantMixin.Tests
                 Child(At(avatar, Head), "Hat");
                 Object.DestroyImmediate(At(avatar, Hand));
                 var mix = Mix(Child(avatar, "Mixin"), source);
+                mix.applyPropertyModifications = true;
+                mix.propertyConflictPolicy = ConflictPolicy.Error;
+                At(avatar, Head).layer = 9;
                 Assert.IsTrue(EditorSceneManager.SaveScene(scene, $"{_folder}/Preview.unity"));
 
                 void AssertClean()
@@ -506,6 +992,11 @@ namespace VariantMixin.Tests
                     var preview = ((VariantMixinEditor)editor).RunPreview();
                     AssertClean();
                     Assert.IsNotNull(preview);
+                    StringAssert.Contains("m_TagString", preview.PropertyChanges.Single());
+                    StringAssert.Contains("競合・Error", preview.PropertyConflicts.Single());
+                    StringAssert.Contains("m_Layer", preview.PropertyConflicts.Single());
+                    Assert.AreEqual(9, At(avatar, Head).layer);
+                    Assert.AreEqual("Untagged", At(avatar, Head).tag);
                     Assert.AreEqual("このプレビューは現在の Hierarchy を基準にしており、先行 Mixin による生成物は反映されません。",
                         preview.Note);
                     Assert.AreEqual(3, preview.AddedGameObjects.Length);

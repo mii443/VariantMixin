@@ -17,8 +17,17 @@ namespace VariantMixin.Editor.Pipeline
         public readonly List<GameObject> DestroySubtreeRoots = new();
         public readonly List<GameObject> ClonedGameObjects = new();
         public readonly List<Component> RemappingTargets = new();
+        // Added components are scanned in full. Existing ones own only the copied fields.
+        public readonly Dictionary<Component, string[]> ModifiedPaths = new();
+        public string[] PathsFor(Component component) =>
+            ModifiedPaths.TryGetValue(component, out var paths) ? paths : null;
         public readonly HashSet<(Component, string)> PreExistingMissingReferences = new();
-        public readonly MixinTransaction Transaction = new();
+        public readonly MixinTransaction Transaction;
+
+        public MixinApplyState(MixinTransaction transaction = null)
+        {
+            Transaction = transaction ?? new MixinTransaction();
+        }
 
         public void ExcludeComponent(Component component)
         {
@@ -32,6 +41,7 @@ namespace VariantMixin.Editor.Pipeline
         public static bool Apply(ValidatedMixinPlan validated, MixinApplyState state,
             Action<GameObject> beforeStructureCheck = null)
         {
+            if (!PropertyDiffUtility.ReportConflicts(validated)) return false;
             foreach (var pair in validated.ResolvedBaseNodes)
                 state.SourceToTargetMap.Add(pair.Key, pair.Value);
             foreach (var pair in validated.ResolvedBaseComponents)
@@ -52,6 +62,7 @@ namespace VariantMixin.Editor.Pipeline
             {
                 if (!ApplyComponents(group.Key, group, state)) return false;
             }
+            PropertyDiffUtility.Apply(validated, state);
             return true;
         }
 
